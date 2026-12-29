@@ -3,6 +3,7 @@ import { MM, createPdf, grid, sheets } from './pdf.js';
 import { createLayout } from './layout.js';
 import { createRules } from './rules.js';
 import { merge } from './merge.js';
+import { hasDrive, openFromDrive, prepare, saveToDrive } from './gdrive.js';
 import { unzip, zip } from './zip.js';
 import { TEMPLATES, fromTemplate, createDeckPage } from './deck.js';
 
@@ -694,11 +695,12 @@ const ask = (t, text, ok, go) => dialog(t, h('p', {}, text), ok, go);
 
 $('newDeck').onclick = () => dialog('Новая колода', [
   h('label', { class: 'field' }, 'Название игры', h('input', { type: 'text', id: 'n-name', required: true })),
-  h('label', { class: 'field' }, 'С чего начать', h('select', { class: 'wide', id: 'n-from', onchange: e => { const f = e.target.value === 'file'; $('n-file-row').hidden = !f; $('n-name').required = !f; } }, [...(S.deck ? [['copy', `Копия «${S.deck.name}» вместе с картинками`]] : []), ...TEMPLATES, ['file', 'Из файла колоды (.cards)']].map(([v, t]) => h('option', { value: v }, t)))),
+  h('label', { class: 'field' }, 'С чего начать', h('select', { class: 'wide', id: 'n-from', onchange: e => { const f = e.target.value; $('n-file-row').hidden = f !== 'file'; $('n-name').required = f !== 'file' && f !== 'drive'; if (f === 'drive') prepare().catch(() => {}); } }, [...(S.deck ? [['copy', `Копия «${S.deck.name}» вместе с картинками`]] : []), ...TEMPLATES, ...(hasDrive ? [['drive', 'С Google Диска']] : []), ['file', 'Из файла колоды (.cards)']].map(([v, t]) => h('option', { value: v }, t)))),
   h('label', { class: 'field', id: 'n-file-row', hidden: true }, 'Файл колоды', h('input', { type: 'file', id: 'n-file', accept: '.cards' })),
   h('p', { class: 'soft' }, S.site ? 'Колоды и картинки хранятся в этом браузере, на этом компьютере. На сайт они не попадают. Копию сохраняйте файлом: «Экспорт», «Колода одним файлом».' : 'Дальше откроется страница «Колода», там можно поменять масти, карты и количество.'),
 ], 'Создать', async (form, msg) => {
   const name = $('n-name').value.trim(), from = $('n-from').value;
+  if (from === 'drive') { if (S.deck) await flush(); startScreen(); startWith(null, name); return; } // окно Google не видно поверх этого окна
   if (from === 'file') return openFile($('n-file').files[0], name, msg);
   if (!name) throw new Error('Напишите название игры');
   const id = newId(name);
@@ -743,19 +745,30 @@ async function openFile(file, name, msg) {
   await api('decks', { method: 'POST', body: { deck, from: null } });
   await listDecks(); await openDeck(deck.id); toast(`Колода «${deck.name}» загружена`);
 }
+/** Какой файл на Google Диске принадлежит колоде. Хранится в этом браузере. */
+const driveLink = (id, v) => { try { if (v) localStorage.setItem(`cs.drive.${id}`, JSON.stringify(v)); return JSON.parse(localStorage.getItem(`cs.drive.${id}`)); } catch { return null; } };
+async function openDrive(name, msg) {
+  const x = await openFromDrive(t => { msg.textContent = t; });
+  if (!x) return false;
+  await openFile(x.file, name, msg); driveLink(S.deck.id, x.link);
+}
 /** Пока колод нет: человек показывает, где лежит его игра. */
 function startScreen() {
   $('start').hidden = false; loadVendors().catch(() => {});
   $('start-pick').onclick = () => $('start-file').click();
   $('start-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) startWith(f); };
+  $('start-back').hidden = !S.deck; $('start-back').onclick = () => { $('start').hidden = true; };
+  $('start-drive').hidden = $('start-drive-yes').hidden = !hasDrive; $('start-drive-no').hidden = hasDrive; $('start-pick').classList.toggle('strong', !hasDrive);
+  if (hasDrive) prepare().catch(() => {});
+  $('start-drive').onclick = () => startWith(null);
   $('start-new').onclick = () => $('newDeck').click();
 }
-async function startWith(file) {
-  const b = $('start-pick'), msg = $('start-msg');
+async function startWith(file, name = '') {
+  const b = $('start-pick'), d = $('start-drive'), msg = $('start-msg'), say = t => { msg.textContent = t; };
   if (b.disabled) return;
-  b.disabled = true; msg.className = 'soft'; msg.textContent = 'Открываю файл…';
-  try { await openFile(file, '', msg); msg.textContent = ''; } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
-  b.disabled = false;
+  b.disabled = d.disabled = true; msg.className = 'soft'; say('Открываю файл…');
+  try { if (file) await openFile(file, name, msg); else await openDrive(name, msg); say(''); } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+  b.disabled = d.disabled = false;
 }
 /** Отдать файл браузеру. */
 function download(blob, name) {
@@ -765,17 +778,18 @@ function download(blob, name) {
   return href;
 }
 
-const KINDS = [['a4', 'Листы А4: напечатать и разрезать (PDF)'], ['png', 'Каждая карта отдельным файлом (PNG, 300 dpi)'], ['pdf', 'Каждая карта на своей странице (PDF)'], ['deck', 'Колода одним файлом: перенести на сайт или другой компьютер']];
+const KINDS = [['a4', 'Листы А4: напечатать и разрезать (PDF)'], ['png', 'Каждая карта отдельным файлом (PNG, 300 dpi)'], ['pdf', 'Каждая карта на своей странице (PDF)'], ...(hasDrive ? [['drive', 'Колода на Google Диск']] : []), ['deck', 'Колода одним файлом: перенести на сайт или другой компьютер']];
 $('export').onclick = () => {
+  if (hasDrive) prepare().catch(() => {});
   const [cw, ch] = S.deck.size, g = grid(S.deck.size), sheetsOf = x => plural(x, 'лист', 'листа', 'листов');
   let kind = 'a4'; try { kind = localStorage.getItem('cs.export') || kind; } catch { /* пусто */ }
   const list = () => ($('x-sel')?.checked ? chosen() : allCards());
   const copiesOf = l => ($('x-copies').checked ? l.flatMap(c => Array.from({ length: c.rank.count || 0 }, () => c)) : l);
   const sync = () => {
-    const k = $('x-kind').value, a4 = k === 'a4', whole = k === 'deck', count = copiesOf(list()).length, pages = Math.ceil(count / (g.per || 1));
+    const k = $('x-kind').value, a4 = k === 'a4', whole = k === 'deck' || k === 'drive', count = copiesOf(list()).length, pages = Math.ceil(count / (g.per || 1));
     for (const i of ['x-sel', 'x-copies']) if ($(i)) $(i).parentElement.hidden = whole;
     $('x-bleed').parentElement.hidden = a4 || whole; $('x-lines').parentElement.hidden = $('x-backs').parentElement.hidden = !a4;
-    $('x-info').textContent = whole ? 'Тексты, оформление и все картинки. Открывается через «Новая колода», «Из файла колоды».' : a4
+    $('x-info').textContent = k === 'drive' ? (driveLink(S.deck.id) ? `Обновит файл «${driveLink(S.deck.id).name}» на вашем Google Диске.` : 'Создаст файл на вашем Google Диске. Дальше эта колода будет сохраняться в него.') : whole ? 'Тексты, оформление и все картинки. Открывается через «Новая колода», «Из файла колоды».' : a4
       ? (g.per ? `${cards_(count)} в натуральный размер ${cw}×${ch} мм, по ${g.per} на листе: ${sheetsOf(pages)}${$('x-backs').checked ? ` и столько же листов с задником` : ''}. При печати выберите масштаб 100%, не «по размеру страницы».` : `Карта ${cw}×${ch} мм не помещается на А4.`)
       : `${cards_(count)}, ${cw}×${ch} мм, вместе с задником. ${k === 'pdf' ? 'Надписи и рамки векторные.' : S.site ? 'Все карты в одном архиве ZIP.' : 'Каждая карта отдельным файлом.'}`;
   };
@@ -788,6 +802,12 @@ $('export').onclick = () => {
     h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'x-lines', checked: true }), 'Тонкие линии реза между картами'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'x-backs', onchange: sync }), 'Листы с задником для двусторонней печати'),
   ], 'Сохранить', async (form, msg) => {
+    if ($('x-kind').value === 'drive') {
+      await flush();
+      const id = S.deck.id, say = t => { msg.textContent = t; }, r = await saveToDrive(() => deckFile(say), S.deck.name, driveLink(id), say);
+      driveLink(id, r.link); toast(r.copy ? `Файл на Диске за это время изменился, поэтому сохранено рядом: «${r.link.name}»` : `Сохранено на Google Диск: «${r.link.name}»`);
+      return;
+    }
     if ($('x-kind').value === 'deck') {
       await flush();
       download(await deckFile(t => { msg.textContent = t; }), `${S.deck.id}.cards`);

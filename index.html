@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="card-studio-site" content="1">
-<meta http-equiv="content-security-policy" content="default-src 'self'; connect-src 'self' http://localhost:4174; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="card-studio-google" content="600245264336-3nqjd9pkqmnamhefanvupb8gt1oqsg9u.apps.googleusercontent.com|AIzaSyDRiTZIEL9edYLOuPEo5j_0FB1eR99DKa4">
+<meta http-equiv="content-security-policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com; frame-src https://accounts.google.com/gsi/ https://docs.google.com https://content.googleapis.com; connect-src 'self' http://localhost:4174 https://www.googleapis.com https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.gstatic.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Card Studio</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='6' y='2' width='20' height='28' rx='3' fill='%23d6006c'/><circle cx='16' cy='16' r='5' fill='none' stroke='white' stroke-width='2'/></svg>">
@@ -56,10 +57,12 @@
     <h1>Укажите место с игрой на своём диске</h1>
     <p>Игра лежит одним файлом с окончанием <b>.cards</b>. Выберите его или перетащите сюда.</p>
     <input id="start-file" type="file" accept=".cards" hidden>
-    <button id="start-pick" class="strong">Выбрать файл игры</button>
+    <div class="start-row"><button id="start-drive" class="strong" hidden>Открыть с Google Диска</button><button id="start-pick" class="strong">Выбрать файл на компьютере</button></div>
     <p id="start-msg" role="status"></p>
-    <p class="soft"><b>Игра на Google Диске?</b> Если Диск установлен на компьютере, он виден в окне выбора как обычный диск. Если нет, сначала скачайте файл с <a href="https://drive.google.com" target="_blank" rel="noopener">drive.google.com</a>.</p>
+    <p class="soft" id="start-drive-yes" hidden>На Google Диске сайт увидит только тот файл, который вы выберете. <a href="privacy.html">Какие данные видит сайт</a></p>
+    <p class="soft" id="start-drive-no"><b>Игра на Google Диске?</b> Если Диск установлен на компьютере, он виден в окне выбора как обычный диск. Если нет, сначала скачайте файл с <a href="https://drive.google.com" target="_blank" rel="noopener">drive.google.com</a>.</p>
     <p class="soft">Игра скопируется в этот браузер, на сайт она не попадёт. Файл на диске останется как был.</p>
+    <button id="start-back" class="link" hidden>Вернуться к своей колоде</button>
     <button id="start-new" class="link">Начать новую игру с нуля</button>
   </div>
 </section>

@@ -51,6 +51,18 @@
     <div id="bar" hidden></div>
   </aside>
 </main>
+<section id="start" aria-label="Открыть игру" hidden>
+  <div>
+    <h1>Укажите место с игрой на своём диске</h1>
+    <p>Игра лежит одним файлом с окончанием <b>.cards</b>. Выберите его или перетащите сюда.</p>
+    <input id="start-file" type="file" accept=".cards" hidden>
+    <button id="start-pick" class="strong">Выбрать файл игры</button>
+    <p id="start-msg" role="status"></p>
+    <p class="soft"><b>Игра на Google Диске?</b> Если Диск установлен на компьютере, он виден в окне выбора как обычный диск. Если нет, сначала скачайте файл с <a href="https://drive.google.com" target="_blank" rel="noopener">drive.google.com</a>.</p>
+    <p class="soft">Игра скопируется в этот браузер, на сайт она не попадёт. Файл на диске останется как был.</p>
+    <button id="start-new" class="link">Начать новую игру с нуля</button>
+  </div>
+</section>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>

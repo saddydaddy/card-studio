@@ -676,6 +676,7 @@ addEventListener('dragover', e => { e.preventDefault(); document.querySelectorAl
 addEventListener('drop', guard(async e => {
   e.preventDefault(); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
   const f = e.dataTransfer.files[0], id = cardAt(e)?.dataset.id;
+  if (!$('start').hidden) { if (f) startWith(f); return; }
   if (!f) return; noArtHere();
   if (id === 'back' || (!id && S.tab === 'back')) return putBack(f);
   if (!id && S.tab === 'frame') return putFrame(f);
@@ -741,6 +742,20 @@ async function openFile(file, name, msg) {
   }
   await api('decks', { method: 'POST', body: { deck, from: null } });
   await listDecks(); await openDeck(deck.id); toast(`Колода «${deck.name}» загружена`);
+}
+/** Пока колод нет: человек показывает, где лежит его игра. */
+function startScreen() {
+  $('start').hidden = false; loadVendors().catch(() => {});
+  $('start-pick').onclick = () => $('start-file').click();
+  $('start-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) startWith(f); };
+  $('start-new').onclick = () => $('newDeck').click();
+}
+async function startWith(file) {
+  const b = $('start-pick'), msg = $('start-msg');
+  if (b.disabled) return;
+  b.disabled = true; msg.className = 'soft'; msg.textContent = 'Открываю файл…';
+  try { await openFile(file, '', msg); msg.textContent = ''; } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+  b.disabled = false;
 }
 /** Отдать файл браузеру. */
 function download(blob, name) {
@@ -818,7 +833,7 @@ async function openDeck(id) {
   deck.cards ||= {}; deck.variants ||= []; deck.style ||= { ...DEFSTYLE }; deck.back ||= { pattern: 'rosette', color: '#c9a24a', bg: '#0b0c10', text: '', symbol: '', frame: true };
   $('deck').value = id; $('saved').textContent = ''; document.title = `${deck.name} · Card Studio`;
   try { localStorage.setItem('cs.deck', id); } catch { /* пусто */ }
-  rebuild(); pane(true);
+  $('start').hidden = true; rebuild(); pane(true);
 }
 const lay = createLayout({ S, $, h, edit, endStep: () => { lastKey = null; }, model, imgsFor, render, allCards, byId, suitsOf, idOf, dpr, defaults: DEFSTYLE, fonts: FONTS, digits: DIGITS, controls: { slider, check, drop, graphicEditor }, pane });
 const deckPage = createDeckPage({ S, $, h, edit, suitsOf, isSolo, total, cards_, ask, idOf, open: id => { S.sel = new Set([id]); S.focus = id; S.tab = 'card'; S.editOpen = true; location.hash = '#desk'; } });
@@ -863,7 +878,7 @@ guard(async () => {
   if (S.site) store = await (await import('./store.js')).createStore();
   await Promise.all(['Oswald', 'Saira Stencil One', 'Russo One', 'Playfair Display', 'Golos Text'].map(f => document.fonts.load(`20px "${f}"`, 'Аб1').catch(() => {})));
   const l = await listDecks();
-  if (!l.length) { $('newDeck').click(); return; }
+  if (!l.length) return startScreen();
   let last; try { last = localStorage.getItem('cs.deck'); } catch { /* пусто */ }
   await openDeck(l.some(d => d.id === last) ? last : l[0].id);
   loadVendors().catch(() => {});
